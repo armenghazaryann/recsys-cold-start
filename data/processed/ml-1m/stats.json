@@ -1,0 +1,11 @@
+{
+  "num_users": 6040,
+  "num_items": 3233,
+  "num_interactions_after_filter": 998269,
+  "train_interactions": 701724,
+  "val_users": 4228,
+  "test_n10_users": 604,
+  "test_n5_users": 604,
+  "test_n3_users": 604,
+  "test_full_users": 4228
+}
