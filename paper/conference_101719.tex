@@ -1,0 +1,190 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{hyperref}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Analysis of the Cold Start User Phase in the Recommendation System\\
+}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Armen Ghazaryan}
+\IEEEauthorblockA{\textit{Data Science Department} \\
+\textit{American University of Armenia}\\
+Yerevan, Armenia \\
+armen.ghazaryan004@gmail.com}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Davit Grigoryan}
+\IEEEauthorblockA{\textit{Machine Learning Department} \\
+\textit{Constructor}\\
+Yerevan, Armenia \\
+davitgrigoryan259@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Investigating the behavior and optimal modeling of cold-start users remains a critical challenge in recommendation systems. To thoroughly investigate these early-stage users, we evaluate and contrast the performance of dynamic sequential model against static graph-based models, specifically utilizing SASRec, LightGCN, and a BPR-MF baseline. However, fairly comparing these distinct paradigms is often compromised by transductive leakage in traditional random edge-splitting. To ensure strict chronological fairness for our investigation, we employ a \textit{Global Sequence Truncation} methodology. By simulating the cold-start phase across rigidly truncated interaction histories ($N \in \{3, 5, 10\}$), this framework eliminates temporal data leakage and allows us to observe how rapidly different architectures learn user’s preferences. We benchmark these models on ML-1M and Yelp2018 datasets. Our empirical results demonstrate that optimal architecture selection is dynamically tied to dataset density and the user lifecycle. We reveal that while Transformer-based models (SASRec) maintain supremacy in dense, semantically sequential domains, static collaborative embeddings (BPR-MF) and high-order graph convolutions (LightGCN) outperform them for cold-start users in sparse, bipartite environments.
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+recommendation systems, cold start users, interaction history truncation, sequential recommendation, graph neural networks
+
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Modern recommender systems rely on accurately capturing user intent to optimize engagement. Over the past decade, the field has coalesced around two dominant paradigms: static graph-based collaborative filtering (e.g., LightGCN \cite{lightgcn}) and dynamic sequential recommendation (e.g., SASRec \cite{sasrec}). Despite their established success, a significant gap exists regarding their comparative efficacy on cold-start users in the few-shot regime ($|S_u| \leq 10$). 
+
+Sequential models possess a strong inductive bias for chronological progression but are data-hungry. Conversely, graph models leverage global bipartite connectivity to compensate for sparse user histories. Traditional random edge-splitting introduces severe \textit{transductive leakage}, inadvertently permitting graph models to construct adjacency matrices using temporally "future" interactions, while sequential models remain strictly auto-regressive.
+
+To resolve this, we propose the \textit{Global Sequence Truncation} evaluation methodology. This approach eliminates transductive leakage, ensuring a mathematically fair comparative environment. We dynamically analyze performance across precise historical context lengths ($N \in \{3, 5, 10\}$), providing robust empirical evidence that the optimal recommendation architecture is a dynamic function of the user's lifecycle stage and dataset topology. Our codebase is publicly available on GitHub\footnote{\url{https://github.com/armenghazaryann/recsys-cold-start}}.
+
+
+\section{Related Work}
+
+The foundational model of collaborative filtering is Matrix Factorization, typically optimized via Bayesian Personalized Ranking (BPR) \cite{bpr} to capture relative item preferences rather than absolute pointwise scores. In contrast to Binary Cross Entropy---which treats recommendation as a pointwise binary classification task by independently scoring isolated user-item pairs and considering a negative label ($y_{ui} = 0$) on all unobserved interactions---BPR optimizes the relative ordering of items. In high-sparsity and cold-start environments, the vast majority of items are simply unobserved rather than explicitly negative. In this study, BPR-MF serves as our static baseline. 
+
+Graph Convolutional Networks (GCNs), particularly LightGCN \cite{lightgcn}, advanced this by explicitly leveraging high-order connectivity, propagating embeddings strictly through normalized graph topology to inject multi-hop collaborative signals directly into the latent space.
+
+Conversely, sequential paradigms extend filtering by modeling interactions as ordered temporal trajectories. SASRec \cite{sasrec} adapted the Transformer's \cite{transformer} self-attention mechanism for next-item prediction, using a causality-masked operator to dynamically weight historical interactions. However, Transformer architectures are heavily reliant on dense interaction data, raising challenges regarding their predictive efficacy when a user's chronological history is critically short.
+
+\section{Problem Formulation and Methodology}
+To fairly compare transductive graph models with causal sequential models, we utilize the following cold-start simulation pipeline.
+
+\subsection{Chronological Ordering}
+Unlike static evaluations, sequential models require strict chronological ordering. We sorted all interactions chronologically on both datasets.
+
+\subsection{11-Core Filtering}
+
+To ensure evaluation quality and eliminate casual-user behavioral noise, we applied an 11-core filter to both datasets.  By doing so, we deliberately introduce a survivor bias: we are intentionally excluding true ”churned” cold-start users to focus exclusively on the early-stage trajectories of retained users who are guaranteed to reach at least 11 interactions. Thus, users evaluated at $N=3$ interactions possess the exact same underlying behavioral capacity as those at $N=10$ interactions.
+
+\subsection{Sequence Truncation}
+Following filtering, users are uniformly assigned to mutually exclusive cohorts: 10\% for $N=3$ interactions, 10\% for $N=5$ interactions, 10\% for $N=10$ interactions, and the remaining 70\% act as "warm" baseline users with full interactions history length. For cold-start cohorts, strict chronological truncation is applied. For a user in cohort $k$, interactions $(i_1, \dots, i_k)$ form the training set, $i_{k+1}$ serves as the single ground-truth test target, and all subsequent interactions $(i_{k+2}, \dots, i_T)$ are permanently discarded. In the validation set only warm users' next item was present and the second next was the test target. This physical deletion guarantees graph models cannot access future datapoints during adjacency matrix construction.
+
+\subsection{Unified Negative Sampling}
+
+To ensure baseline comparisons are independent of catalog size, we evaluate using a \textbf{Leave-One-Out (LOO)} strategy. For each ground-truth test target, 100 negative items are sampled uniformly at random and locked in a static file. All models score the exact same 101 items, facilitating direct comparisons via \textbf{NDCG@10} and \textbf{HR@10}.
+
+By these settings we ensure the fairness of comparison of these models.
+
+\section{Experimental Setup}
+
+\subsection{Datasets}
+
+We conducted evaluations on two drastically different datasets which also differ in their sparsity levels.
+
+\subsubsection{\textbf{MovieLens-1M (ML-1M)}} \cite{ml1m} provides a dense, semantically sequential environment ($\sim 4.5\%$ density). It comprises movie ratings from 1 to 5, and any rating has been cast to an interaction.
+\subsubsection{\textbf{Yelp2018}} \cite{yelp} provides a sparse, location-based bipartite graph environment ($\sim 0.13\%$ density) where interactions are heavily skewed toward popular geographic hubs.
+
+\subsection{Hyperparameters}
+
+To prevent hand-tuning biases, we implemented the original optimal hyperparameters published by the respective authors. \textbf{BPR-MF} and \textbf{LightGCN} utilize $d=64$ and weight decay of $1e-4$. \textbf{LightGCN} uses $K=3$ layers. \textbf{SASRec} utilizes $d=50$, 2 self-attention blocks, and a dropout of $0.2$. Maximum history length was 50 for \textbf{Yelp2018} and 200 for \textbf{ML-1M}.
+
+
+\section{Results and Discussion}
+
+Table \ref{tab:split_performance} and Figures \ref{fig:scoreplotting} and \ref{fig:epochsplot} detail the performance across both datasets and lifecycle stages.
+
+\begin{table*}[t]
+\caption{Performance comparison under different data splits (N=3,5,10, Full). Best results are boldfaced.}
+\label{tab:split_performance}
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{l l l c c c c c c c c}
+\hline
+\textbf{Dataset} & \textbf{Model} & \textbf{Metric} 
+& \multicolumn{2}{c}{N=3} 
+& \multicolumn{2}{c}{N=5} 
+& \multicolumn{2}{c}{N=10} 
+& \multicolumn{2}{c}{Full} \\
+\cline{4-11}
+ &  &  
+& NDCG@10 & HR@10 
+& NDCG@10 & HR@10 
+& NDCG@10 & HR@10 
+& NDCG@10 & HR@10 \\
+\hline
+
+\multirow{ML-1M}
+& BPR-MF   &  & 0.4887 & 0.7119 & 0.4800 & 0.7103 & 0.4687 & 0.7103 & 0.3896 & 0.6457 \\
+& LightGCN &  & 0.4750 & 0.6937 & 0.4726 & 0.7202 & 0.4694 & 0.7219 & 0.4067 & 0.6767 \\
+& SASRec   &  & \textbf{0.5280} & \textbf{0.7599} & \textbf{0.5396} & \textbf{0.7947} & \textbf{0.5246} & \textbf{0.7599} & \textbf{0.5764} & \textbf{0.8046} \\
+\hline
+
+\multirow{Yelp2018}
+& BPR-MF   &  & \textbf{0.5975} & \textbf{0.8768} & 0.6148 & \textbf{0.8876} & 0.6174 & 0.8868 & 0.5980 & 0.8758 \\
+& LightGCN &  & 0.5933 & 0.8319 & \textbf{0.6238} & 0.8717 & \textbf{0.6373} & 0.8815 & 0.6190 & 0.8764 \\
+& SASRec   &  & 0.5785 & 0.8630 & 0.5990 & 0.8797 & 0.6237 & \textbf{0.8944} & \textbf{0.6221} & \textbf{0.9010} \\
+\hline
+
+\end{tabular}
+}
+\end{table*}
+
+
+
+\subsection{The Dense Environment}
+
+In the ML-1M dataset, SASRec exhibits absolute supremacy. At $N=3$, SASRec achieves an NDCG@10 of 0.5280, outperforming both BPR-MF (0.4887) and LightGCN (0.4750). Because movie consumption possesses strong chronological semantics, the Transformer effectively captures transitional probabilities even with minimal history. Furthermore, LightGCN fails to outperform the BPR-MF baseline early on, indicating that dense graphs can introduce over-smoothing noise when a user has exceedingly few edges.
+
+\subsection{The Sparse Environment}
+
+In the Yelp2018 dataset, SASRec yields the lowest NDCG@10 (0.5785) at extreme sparsity ($N=3$), while BPR-MF wins the phase (0.5975). However, as user history expands to $N=5$ and $N=10$, LightGCN's architectural advantage activates. By passing messages through the bipartite graph, LightGCN leverages the behavior of similar users, peaking at an NDCG@10 of 0.6373 at $N=10$. In a sparse bipartite graph, the chronological transitions between physical locations are less deterministic than digital media consumption, causing SASRec’s data-hungry attention mechanism to struggle.  As the trajectory extends into the "Full" history phase, an architectural crossover occurs. SASRec finally overtakes the graph models, achieving peak performance (NDCG@10 0.6221).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{ndcg_by_history.pdf}
+\caption{NDCG@10 scores for each model-dataset-history length triplets}
+\label{fig:scoreplotting}
+\end{figure}
+
+\subsection{Convergence and Computation}
+
+Figure \ref{fig:epochsplot} highlights the convergence epochs on Yelp2018 (conducted on an NVIDIA A100). BPR-MF converged rapidly, while SASRec required significantly more epochs to optimize its attention heads in the sparse environment.
+
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{paper2/training_curves_yelp2018}
+\caption{NDCG@10 scores during model trainings on Yelp2018 dataset}
+\label{fig:epochsplot}
+\end{figure}
+
+\section{Conclusion}
+
+We empirically evaluated static graph models and sequential Transformer based model during the cold-start phase using interaction history truncation methodology. Our analysis yields a conclusion that model architecture along with dataset density are directly related to the performance of the recommendation system model in cold start environment.
+
+For the dense and semantically sequential domains such as media streaming, transformer based models like SASRec provide better performance in cold start phase, then models with static embeddings, while transformer based models are outperforming in these domains, in location-based or highly bipartite environments (such as local reviews, e-commerce) models with static embeddings perform better in cold start phase.
+
+\begin{thebibliography}{00}
+
+\bibitem{bpr} 
+S. Rendle, C. Freudenthaler, Z. Gantner, and L. Schmidt-Thieme, ``BPR: Bayesian personalized ranking from implicit feedback,'' in \textit{Proceedings of the 25th Conference on Uncertainty in Artificial Intelligence (UAI)}, 2009, pp. 452--461.
+
+\bibitem{lightgcn} 
+X. He, K. Deng, X. Wang, Y. Li, Y. Zhang, and M. Wang, ``LightGCN: Simplifying and powering graph convolution network for recommendation,'' in \textit{Proceedings of the 43rd International ACM SIGIR Conference on Research and Development in Information Retrieval}, 2020, pp. 639--648.
+
+\bibitem{sasrec} 
+W.-C. Kang and J. McAuley, ``Self-attentive sequential recommendation,'' in \textit{2018 IEEE International Conference on Data Mining (ICDM)}, 2018, pp. 197--206.
+
+\bibitem{transformer} 
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez, L. Kaiser, and I. Polosukhin, ``Attention is all you need,'' in \textit{Advances in Neural Information Processing Systems}, vol. 30, 2017.
+
+\bibitem{ml1m} 
+F. M. Harper and J. A. Konstan, ``The MovieLens datasets: History and context,'' \textit{ACM Transactions on Interactive Intelligent Systems}, vol. 5, no. 4, pp. 1--19, 2015.
+
+\bibitem{yelp} 
+Yelp, ``Yelp Open Dataset,'' 2018. [Online]. Available: https://www.yelp.com/dataset
+
+\end{thebibliography}
+
+\end{document}
+
